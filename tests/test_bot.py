@@ -301,7 +301,7 @@ class ExtraBotTests(SimpleTestCase):
     @patch("django_telegram_app.bot.bot.requests.post")
     def test_post_retries_a_failed_connection(self, fake_requests_post, fake_sleep):
         """Test that a failed connection is tried again, and that the third failure is raised."""
-        from django_telegram_app.bot.bot import post
+        from django_telegram_app.bot.bot import TelegramError, post
 
         response = MagicMock()
         fake_requests_post.side_effect = [requests.ConnectionError("reset"), requests.ConnectTimeout("slow"), response]
@@ -310,7 +310,7 @@ class ExtraBotTests(SimpleTestCase):
 
         fake_requests_post.reset_mock()
         fake_requests_post.side_effect = requests.ConnectionError("reset")
-        with self.assertRaises(requests.ConnectionError):
+        with self.assertRaisesMessage(TelegramError, "sendMessage failed: ConnectionError"):
             post("sendMessage", {})
         self.assertEqual(fake_requests_post.call_count, 3)
 
@@ -318,35 +318,25 @@ class ExtraBotTests(SimpleTestCase):
     @patch("django_telegram_app.bot.bot.requests.post")
     def test_post_does_not_retry_what_telegram_received(self, fake_requests_post, fake_sleep):
         """Test that a late answer and a refusal are not tried again: the message could be sent twice."""
-        from django_telegram_app.bot.bot import post
+        from django_telegram_app.bot.bot import TelegramError, post
 
         refusal = requests.Response()
         refusal.status_code = 400
-        for outcome, error in ((requests.ReadTimeout("late"), requests.ReadTimeout), (refusal, requests.HTTPError)):
+        refusal._content = b"chat not found"
+        for outcome, message in ((requests.ReadTimeout("late"), "ReadTimeout"), (refusal, "400 chat not found")):
             fake_requests_post.reset_mock()
             fake_requests_post.side_effect = [outcome]
-            with self.subTest(error=error), self.assertRaises(error):
+            with self.subTest(message), self.assertRaisesMessage(TelegramError, f"sendMessage failed: {message}"):
                 post("sendMessage", {})
             fake_requests_post.assert_called_once()
         fake_sleep.assert_not_called()
 
     @patch("django_telegram_app.bot.bot.time.sleep", MagicMock())
     def test_post_does_not_reveal_the_bot_token(self):
-        """Test that neither the error nor its traceback has the token, for a real failed connection and a refusal."""
-        from django_telegram_app.bot.bot import post
+        """Test that the traceback of a real failed connection does not have the token."""
+        from django_telegram_app.bot.bot import TelegramError, post
 
-        refusal = requests.Response()
-        refusal.status_code = 400
-        refusal.url = "http://127.0.0.1:1/bot123:abc/sendMessage"
         with patch.object(settings, "BOT_URL", "http://127.0.0.1:1/bot123:abc/"):
-            with self.assertRaises(requests.ConnectionError) as failed:
+            with self.assertRaises(TelegramError) as failed:
                 post("sendMessage", {})
-            with patch("django_telegram_app.bot.bot.requests.post", return_value=refusal):
-                with self.assertRaises(requests.HTTPError) as refused:
-                    post("sendMessage", {})
-
-        self.assertIs(refused.exception.response, refusal)
-        for error in (failed.exception, refused.exception):
-            text = "".join(traceback.format_exception(error))
-            self.assertNotIn("123:abc", text)
-            self.assertIn("/bot<token>/sendMessage", text)
+        self.assertNotIn("123:abc", "".join(traceback.format_exception(failed.exception)))

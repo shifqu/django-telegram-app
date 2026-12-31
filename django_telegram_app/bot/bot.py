@@ -22,6 +22,10 @@ DO_NOTHING = "noop"
 RETRY_DELAYS = (1, 2)
 
 
+class TelegramError(requests.RequestException):
+    """A request to Telegram failed. The message never has the URL, because that contains the bot token."""
+
+
 def is_valid_token(token: str | None):
     """Return whether the webhook token is valid.
 
@@ -119,16 +123,12 @@ def post(endpoint: str, payload: dict, timeout: int = 5):
 
     A failed connection is tried again. A late answer is not, because Telegram may already have sent the message.
     """
-    url = _construct_endpoint(endpoint)
     try:
-        response = _post_with_retries(url, payload, timeout)
-        response.raise_for_status()
+        response = _post_with_retries(_construct_endpoint(endpoint), payload, timeout)
     except requests.RequestException as exc:
-        # The message has the URL, and so the bot token. It ends up in logs and in Message.error.
-        bot_path = settings.BOT_URL.rstrip("/").rsplit("/", 1)[-1]
-        message = str(exc).replace(f"/{bot_path}/", "/bot<token>/")
-        # "from None", because a traceback also shows the original error.
-        raise type(exc)(message, request=exc.request, response=exc.response) from None
+        raise TelegramError(f"{endpoint} failed: {type(exc).__name__}") from None
+    if not response.ok:
+        raise TelegramError(f"{endpoint} failed: {response.status_code} {response.text}", response=response)
     return response
 
 
