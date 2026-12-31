@@ -36,3 +36,24 @@ jobs:
       - name: Coverage Report
         run: |
           coverage report --skip-covered --show-missing
+
+  # A separate job, because the branch rules require a check with the exact name "validate-code".
+  test-other-python-versions:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.14"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install the package
+        run: pip install --editable .
+
+      - name: Tests
+        run: python -m runtests -q
