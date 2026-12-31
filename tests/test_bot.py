@@ -1,5 +1,6 @@
 """Tests for the bot package."""
 
+import traceback
 import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
@@ -328,3 +329,24 @@ class ExtraBotTests(SimpleTestCase):
                 post("sendMessage", {})
             fake_requests_post.assert_called_once()
         fake_sleep.assert_not_called()
+
+    @patch("django_telegram_app.bot.bot.time.sleep", MagicMock())
+    def test_post_does_not_reveal_the_bot_token(self):
+        """Test that neither the error nor its traceback has the token, for a real failed connection and a refusal."""
+        from django_telegram_app.bot.bot import post
+
+        refusal = requests.Response()
+        refusal.status_code = 400
+        refusal.url = "http://127.0.0.1:1/bot123:abc/sendMessage"
+        with patch.object(settings, "BOT_URL", "http://127.0.0.1:1/bot123:abc/"):
+            with self.assertRaises(requests.ConnectionError) as failed:
+                post("sendMessage", {})
+            with patch("django_telegram_app.bot.bot.requests.post", return_value=refusal):
+                with self.assertRaises(requests.HTTPError) as refused:
+                    post("sendMessage", {})
+
+        self.assertIs(refused.exception.response, refusal)
+        for error in (failed.exception, refused.exception):
+            text = "".join(traceback.format_exception(error))
+            self.assertNotIn("123:abc", text)
+            self.assertIn("/bot<token>/sendMessage", text)

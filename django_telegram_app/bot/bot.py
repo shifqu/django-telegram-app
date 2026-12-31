@@ -120,8 +120,15 @@ def post(endpoint: str, payload: dict, timeout: int = 5):
     A failed connection is tried again. A late answer is not, because Telegram may already have sent the message.
     """
     url = _construct_endpoint(endpoint)
-    response = _post_with_retries(url, payload, timeout)
-    response.raise_for_status()
+    try:
+        response = _post_with_retries(url, payload, timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        # The message has the URL, and so the bot token. It ends up in logs and in Message.error.
+        bot_path = settings.BOT_URL.rstrip("/").rsplit("/", 1)[-1]
+        message = str(exc).replace(f"/{bot_path}/", "/bot<token>/")
+        # "from None", because a traceback also shows the original error.
+        raise type(exc)(message, request=exc.request, response=exc.response) from None
     return response
 
 
