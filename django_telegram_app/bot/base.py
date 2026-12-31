@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import logging
 import uuid
+import warnings
 from collections.abc import Sequence
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Any, cast
-from warnings import deprecated
+from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 from django.utils.translation import gettext as _
 from django.utils.translation import override
@@ -20,7 +20,7 @@ from django_telegram_app.models import CallbackData
 if TYPE_CHECKING:
     from django_telegram_app.models import AbstractTelegramSettings
 
-type StepRef = str | Step | type[Step]
+StepRef: TypeAlias = "str | Step | type[Step]"
 
 
 def override_language(language_code: str | None):
@@ -87,20 +87,24 @@ class BaseBotCommand:
             previous_step = self.steps[previous_index]
             return previous_step(telegram_update)
 
-    @deprecated(
-        "current_step() is deprecated and will be removed in v2. Use Command.go_to() instead; note that its signature "
-        "differs."
-    )
     def current_step(self, current_step_name: str, telegram_update: TelegramUpdate):
         """Reload the current step."""
+        warnings.warn(
+            "current_step() is deprecated and will be removed in v2. Use Command.go_to() instead; note that its "
+            "signature differs.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return self.go_to(current_step_name, telegram_update)
 
-    @deprecated(
-        "create_callback() is deprecated and will be removed in v2. Prefer to use Step.callback_to() or use "
-        "Command._create_callback() instead; note that their signature differs."
-    )
     def create_callback(self, step_name: str, action: str, **kwargs):
         """Create callback data for the current command and return the token."""
+        warnings.warn(
+            "create_callback() is deprecated and will be removed in v2. Prefer to use Step.callback_to() or use "
+            "Command._create_callback() instead; note that their signature differs.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         if not kwargs:
             kwargs = self._get_default_callback_data()
         if "correlation_key" not in kwargs:
@@ -109,12 +113,14 @@ class BaseBotCommand:
         callback_data.save()
         return str(callback_data.token)
 
-    @deprecated(
-        "get_callback() is deprecated and will be removed in v2. Prefer to use Step.get_callback_data() or use "
-        "Command.get_callback_data() instead; note that their signature differs."
-    )
     def get_callback(self, token: str):
         """Return the callback for the given token."""
+        warnings.warn(
+            "get_callback() is deprecated and will be removed in v2. Prefer to use Step.get_callback_data() or use "
+            "Command.get_callback_data() instead; note that their signature differs.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return CallbackData.objects.get(token=token)
 
     def get_callback_data(self, callback_token: str) -> dict[str, Any]:

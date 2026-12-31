@@ -281,6 +281,18 @@ class BotTests(TelegramBotTestCase):
 
         self.assertEqual(self.last_bot_message, "Custom Help Text")
 
+    def test_deprecated_command_methods_warn_and_still_work(self):
+        """Test the methods that will be removed in v2."""
+        command = load_command_class("tests.testapps.samplebot", "poll", self.telegram_setting)
+        update = TelegramUpdate({"message": {"chat": {"id": 123456789}, "text": "/poll"}})
+        with self.assertWarnsRegex(DeprecationWarning, r"^create_callback\(\)"):
+            token = command.create_callback("AskFavouriteSport", "next_step")
+        with self.assertWarnsRegex(DeprecationWarning, r"^get_callback\(\)"):
+            self.assertEqual(command.get_callback(token).step, "AskFavouriteSport")
+        with self.assertWarnsRegex(DeprecationWarning, r"^current_step\(\)"):
+            command.current_step("AskFavouriteSport", update)
+        self.assertEqual(self.last_bot_message, "What is your favourite sport?")
+
     def test_messages_keep_the_active_language_when_telegram_sends_none(self):
         """Test the language of a step, the help and a cancelation, with and without a language from Telegram."""
         command = load_command_class("tests.testapps.samplebot", "poll", self.telegram_setting)

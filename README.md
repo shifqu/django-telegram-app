@@ -41,7 +41,7 @@
 
 ## Requirements
 
-- Python **3.13+**
+- Python **3.11+**
 - Django **5.2+**
 
 ## Getting started
