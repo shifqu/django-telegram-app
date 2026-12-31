@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING
 
 import requests
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     from django_telegram_app.models import AbstractTelegramSettings
 
 DO_NOTHING = "noop"
+RETRY_DELAYS = (1, 2)
 
 
 def is_valid_token(token: str | None):
@@ -113,11 +115,24 @@ def send_message(text: str, chat_id: int, reply_markup: dict | None = None, mess
 
 
 def post(endpoint: str, payload: dict, timeout: int = 5):
-    """Post the payload to the given endpoint."""
+    """Post the payload to the given endpoint.
+
+    A failed connection is tried again. A late answer is not, because Telegram may already have sent the message.
+    """
     url = _construct_endpoint(endpoint)
-    response = requests.post(url, json=payload, timeout=timeout)
+    response = _post_with_retries(url, payload, timeout)
     response.raise_for_status()
     return response
+
+
+def _post_with_retries(url: str, payload: dict, timeout: int):
+    """Post the payload, and wait and try again when the connection fails."""
+    for delay in RETRY_DELAYS:
+        try:
+            return requests.post(url, json=payload, timeout=timeout)
+        except requests.ConnectionError:
+            time.sleep(delay)
+    return requests.post(url, json=payload, timeout=timeout)
 
 
 @staticmethod

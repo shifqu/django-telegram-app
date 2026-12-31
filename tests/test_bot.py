@@ -2,8 +2,9 @@
 
 import uuid
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
+import requests
 from django.test import SimpleTestCase
 
 from django_telegram_app import get_telegram_settings_model
@@ -294,3 +295,36 @@ class ExtraBotTests(SimpleTestCase):
             fake_requests_post.assert_called_once_with(
                 "https://api.telegram.org/bot123:abc/sendMessage", json=payload, timeout=5
             )
+
+    @patch("django_telegram_app.bot.bot.time.sleep")
+    @patch("django_telegram_app.bot.bot.requests.post")
+    def test_post_retries_a_failed_connection(self, fake_requests_post, fake_sleep):
+        """Test that a failed connection is tried again, and that the third failure is raised."""
+        from django_telegram_app.bot.bot import post
+
+        response = MagicMock()
+        fake_requests_post.side_effect = [requests.ConnectionError("reset"), requests.ConnectTimeout("slow"), response]
+        self.assertIs(post("sendMessage", {}), response)
+        self.assertEqual(fake_sleep.call_args_list, [call(1), call(2)])
+
+        fake_requests_post.reset_mock()
+        fake_requests_post.side_effect = requests.ConnectionError("reset")
+        with self.assertRaises(requests.ConnectionError):
+            post("sendMessage", {})
+        self.assertEqual(fake_requests_post.call_count, 3)
+
+    @patch("django_telegram_app.bot.bot.time.sleep")
+    @patch("django_telegram_app.bot.bot.requests.post")
+    def test_post_does_not_retry_what_telegram_received(self, fake_requests_post, fake_sleep):
+        """Test that a late answer and a refusal are not tried again: the message could be sent twice."""
+        from django_telegram_app.bot.bot import post
+
+        refusal = requests.Response()
+        refusal.status_code = 400
+        for outcome, error in ((requests.ReadTimeout("late"), requests.ReadTimeout), (refusal, requests.HTTPError)):
+            fake_requests_post.reset_mock()
+            fake_requests_post.side_effect = [outcome]
+            with self.subTest(error=error), self.assertRaises(error):
+                post("sendMessage", {})
+            fake_requests_post.assert_called_once()
+        fake_sleep.assert_not_called()
