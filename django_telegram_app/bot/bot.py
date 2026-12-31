@@ -7,11 +7,10 @@ from typing import TYPE_CHECKING
 
 import requests
 from django.utils.module_loading import import_string
-from django.utils.translation import override
 
 from django_telegram_app import get_telegram_settings_model
 from django_telegram_app.bot import get_commands, load_command_class
-from django_telegram_app.bot.base import TelegramUpdate
+from django_telegram_app.bot.base import TelegramUpdate, override_language
 from django_telegram_app.conf import settings
 from django_telegram_app.models import CallbackData
 
@@ -62,7 +61,7 @@ def send_help(telegram_update: TelegramUpdate, telegram_settings: "AbstractTeleg
     The intro can be customized by setting HELP_TEXT_INTRO in settings.
     To completely customize the help text, set HELP_RENDERER in settings.
     """
-    with override(telegram_update.language_code):
+    with override_language(telegram_update.language_code):
         help_text = _get_help_text(telegram_settings)
         send_message(help_text, telegram_update.chat_id)
 

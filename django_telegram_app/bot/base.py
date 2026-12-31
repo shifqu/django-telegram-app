@@ -23,6 +23,11 @@ if TYPE_CHECKING:
 type StepRef = str | Step | type[Step]
 
 
+def override_language(language_code: str | None):
+    """Use the language that Telegram sent. Without one, such as in a management command, keep the active language."""
+    return override(language_code) if language_code else nullcontext()
+
+
 class BaseBotCommand:
     """Represent a base Telegram bot command.
 
@@ -60,7 +65,7 @@ class BaseBotCommand:
         """Cancel the command and clear all data."""
         logging.info(f"Canceled the command at step {current_step_name}")
         data = self.get_callback_data(telegram_update.callback_data)
-        with override(telegram_update.language_code):
+        with override_language(telegram_update.language_code):
             cancel_text = data.get("cancel_text", _("Command canceled."))
         self._send_message(cancel_text, self.settings.chat_id)
         return self.finish(current_step_name, telegram_update)
@@ -236,7 +241,7 @@ class Step:
         else:
             should_translate = self.translate
 
-        translation_override = override(telegram_update.language_code) if should_translate else nullcontext()
+        translation_override = override_language(telegram_update.language_code) if should_translate else nullcontext()
         with translation_override:
             return self.handle(telegram_update)
 

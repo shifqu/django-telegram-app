@@ -7,10 +7,11 @@ from unittest.mock import MagicMock, call, patch
 
 import requests
 from django.test import SimpleTestCase
+from django.utils.translation import get_language, override
 
 from django_telegram_app import get_telegram_settings_model
 from django_telegram_app.bot import get_commands, load_command_class
-from django_telegram_app.bot.base import BaseBotCommand, Step
+from django_telegram_app.bot.base import BaseBotCommand, Step, TelegramUpdate
 from django_telegram_app.bot.bot import DO_NOTHING, _call_command_step, _get_or_create_telegram_settings, send_help
 from django_telegram_app.bot.testing.testcases import TelegramBotTestCase
 from django_telegram_app.conf import settings
@@ -279,6 +280,21 @@ class BotTests(TelegramBotTestCase):
                 send_help(telegram_update, telegram_settings)  # type: ignore[reportArgumentType]
 
         self.assertEqual(self.last_bot_message, "Custom Help Text")
+
+    def test_messages_keep_the_active_language_when_telegram_sends_none(self):
+        """Test the language of a step, the help and a cancelation, with and without a language from Telegram."""
+        command = load_command_class("tests.testapps.samplebot", "poll", self.telegram_setting)
+        for sent, expected in (({}, "nl"), ({"from": {"language_code": "fr"}}, "fr")):
+            update = TelegramUpdate({"message": {"chat": {"id": 123456789}, "text": "/poll", **sent}})
+            languages = []
+            self.fake_bot_post.side_effect = lambda *_args, found=languages, **_kwargs: found.append(get_language())
+            with self.subTest(sent=sent), override("nl"):
+                command.start(update)
+                send_help(update, self.telegram_setting)
+                self.assertEqual(languages, [expected, expected])
+                with patch("django_telegram_app.bot.base._", side_effect=lambda _text: get_language()):
+                    command.cancel("AskFavouriteSport", update)
+                self.assertEqual(self.last_bot_message, expected)
 
 
 class ExtraBotTests(SimpleTestCase):
